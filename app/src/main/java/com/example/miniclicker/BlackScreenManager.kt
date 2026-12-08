@@ -11,7 +11,8 @@ class BlackScreenManager(private val ctx: Context, private val wm: WindowManager
         if (view != null) return
         panel?.visibility = View.GONE
         nodes.forEach { it.startView.visibility = View.GONE; it.endView?.visibility = View.GONE }
-        view = View(ctx).apply { setBackgroundColor(Color.BLACK) }      val p = WindowManager.LayoutParams(
+        view = View(ctx).apply { setBackgroundColor(Color.BLACK) }
+        val p = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
