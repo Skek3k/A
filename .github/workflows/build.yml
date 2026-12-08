@@ -8,18 +8,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Fix XML prefixes
-        run: |
-          python3 -c '
-          c = chr(58)
-          for path in ["app/src/main/AndroidManifest.xml", "app/src/main/res/xml/accessibility_config.xml"]:
-              s = open(path).read()
-              s = s.replace("xmlns" + c + "android", "XMLNS_TMP").replace("xmlnsandroid", "XMLNS_TMP")
-              for attr in ["name", "allowBackup", "label", "theme", "exported", "permission", "resource", "accessibilityEventTypes", "accessibilityFeedbackType", "accessibilityFlags", "canPerformGestures", "canRequestFilterKeyEvents", "description"]:
-                  s = s.replace(" " + attr + "=", " android" + c + attr + "=")
-              s = s.replace("XMLNS_TMP", "xmlns" + c + "android")
-              open(path, "w").write(s)
-          '
+      - name: Fix XML
+        run: sed -i -E 's/ ([a-zA-Z]+)=/ android\x3a\1=/g; s/android\x3a(xmlns|package)=/\1=/g' app/src/main/AndroidManifest.xml app/src/main/res/xml/accessibility_config.xml
       - uses: actions/setup-java@v4
         with:
           java-version: '17'
