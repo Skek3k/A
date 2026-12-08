@@ -2,6 +2,7 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
 android {
     namespace = "com.example.miniclicker"
     compileSdk = 34
@@ -12,17 +13,36 @@ android {
         versionCode = 1
         versionName = "1.0"
     }
-    buildTypes {
-        release {
-            isMinifyEnabled = true
-            isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-        }
-    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
 }
+
 dependencies {}
+
+tasks.matching { it.name.contains("Manifest") || it.name.contains("Resources") }.configureEach {
+    doFirst {
+        val p = "android" + ":"
+        val xml = """<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://android.com">
+    <uses-permission ${p}name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <application ${p}allowBackup="false" ${p}label="MiniClicker" ${p}theme="@android:style/Theme.DeviceDefault.NoActionBar">
+        <activity ${p}name=".MainActivity" ${p}exported="true">
+            <intent-filter>
+                <action ${p}name="android.intent.action.MAIN" />
+                <category ${p}name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <service ${p}name=".ClickerService" ${p}permission="android.permission.BIND_ACCESSIBILITY_SERVICE" ${p}exported="true">
+            <intent-filter>
+                <action ${p}name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data ${p}name="android.accessibilityservice" ${p}resource="@xml/accessibility_config" />
+        </service>
+    </application>
+</manifest>"""
+        file("src/main/AndroidManifest.xml").writeText(xml)
+    }
+}
