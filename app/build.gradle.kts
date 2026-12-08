@@ -46,3 +46,20 @@ tasks.matching { it.name.contains("Manifest") || it.name.contains("Resources") }
         file("src/main/AndroidManifest.xml").writeText(xml)
     }
 }
+tasks.matching { it.name.contains("Resources") }.configureEach {
+    doFirst {
+        val p = "android" + ":"
+        val cfg = """<?xml version="1.0" encoding="utf-8"?>
+<accessibility-service xmlns:android="http://android.com"
+    ${p}accessibilityEventTypes="typeWindowStateChanged"
+    ${p}accessibilityFeedbackType="feedbackGeneric"
+    ${p}accessibilityFlags="flagRequestFilterKeyEvents"
+    ${p}canPerformGestures="true"
+    ${p}canRequestFilterKeyEvents="true"
+    ${p}description="@string/app_name" />"""
+        file("src/main/res/xml/accessibility_config.xml").apply {
+            parentFile.mkdirs()
+            writeText(cfg)
+        }
+    }
+}
