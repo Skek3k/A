@@ -1,40 +1,86 @@
 package com.example.miniclicker
+
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
-import android.widget.*
+import android.view.Gravity
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+
 class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val d = resources.displayMetrics.density
+        val pad = (20 * d).toInt()
+
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(48, 48, 48, 48)
+            setBackgroundColor(Color.parseColor("#121212"))
+            setPadding(pad, (36 * d).toInt(), pad, pad)
         }
+
+        val title = TextView(this).apply {
+            text = "MiniClicker"
+            textSize = 24f
+            setTextColor(Color.WHITE)
+            setPadding(0, 0, 0, (8 * d).toInt())
+        }
+
         val info = TextView(this).apply {
-            text = "1. Выдай разрешения.\n2. Открой панель.\nВыход из черного экрана: ГРОМКОСТЬ ВНИЗ."
+            text = "Выполни шаги по порядку. Экстренный стоп кликов и яркости: кнопка ГРОМКОСТЬ ВНИЗ."
+            textSize = 14f
+            setTextColor(Color.LTGRAY)
+            setPadding(0, 0, 0, (24 * d).toInt())
         }
-        val btnOverlay = Button(this).apply {
-            text = "1. Поверх окон"
-            setOnClickListener {
-                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+
+        fun makeStepButton(label: String, bgHex: String, onClick: () -> Unit): Button {
+            return Button(this).apply {
+                text = label
+                textSize = 16f
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                setPadding((20 * d).toInt(), (16 * d).toInt(), (20 * d).toInt(), (16 * d).toInt())
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 16 * d
+                    setColor(Color.parseColor(bgHex))
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    setMargins(0, 0, 0, (16 * d).toInt())
+                }
+                setOnClickListener { onClick() }
             }
         }
-        val btnAccess = Button(this).apply {
-            text = "2. Спец. возможности"
-            setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+
+        val btnOverlay = makeStepButton("1. Разрешение поверх окон", "#263238") {
+            startActivity(
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+            )
         }
-        val btnShow = Button(this).apply {
-            text = "3. Открыть / Скрыть панель"
-            setOnClickListener {
-                val s = ClickerService.instance
-                if (s == null || !Settings.canDrawOverlays(this@MainActivity)) {
-                    Toast.makeText(this@MainActivity, "Выдай оба разрешения!", Toast.LENGTH_SHORT).show()
-                } else s.toggleFloatingPanel()
+
+        val btnAccess = makeStepButton("2. Специальные возможности", "#263238") {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
+
+        val btnShow = makeStepButton("3. Открыть / Скрыть панель", "#0277BD") {
+            val s = ClickerService.instance
+            if (s == null || !Settings.canDrawOverlays(this@MainActivity)) {
+                Toast.makeText(this@MainActivity, "Сначала выполни шаги 1 и 2!", Toast.LENGTH_SHORT).show()
+            } else {
+                s.toggleFloatingPanel()
             }
         }
-        listOf(info, btnOverlay, btnAccess, btnShow).forEach { layout.addView(it) }
+
+        listOf(title, info, btnOverlay, btnAccess, btnShow).forEach { layout.addView(it) }
         setContentView(layout)
     }
 }
