@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
@@ -19,6 +20,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
+import android.widget.Toast
 import kotlin.random.Random
 
 class ClickerService : AccessibilityService() {
@@ -33,8 +35,8 @@ class ClickerService : AccessibilityService() {
     private var panel: LinearLayout? = null
     private var isRunning = false
     private var step = 0
+    private var savedDarkLevel = 0
     private lateinit var btnPlay: Button
-    private var seekBrightness: SeekBar? = null
 
     private val offRec = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, i: Intent?) {
@@ -72,58 +74,157 @@ class ClickerService : AccessibilityService() {
     fun toggleFloatingPanel() {
         if (panel != null) removePanel() else createPanel()
     }
-
     private fun createPanel() {
         val d = resources.displayMetrics.density
         val p = (6 * d).toInt()
+        val btnSz = (46 * d).toInt()
+
+        val rootRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.TOP
+        }
+
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = 18f
-                setColor(Color.parseColor("#E61C1C1C"))
-                setStroke(2, Color.parseColor("#444444"))
+                cornerRadius = 20f
+                setColor(Color.parseColor("#F018181C"))
+                setStroke(3, Color.parseColor("#6E6E7A"))
             }
             setPadding(p, p, p, p)
         }
 
-        val drag = TextView(this).apply {
-            text = "≡"
-            setTextColor(Color.LTGRAY)
-            textSize = 20f
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 4)
+        val sliderDrawer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 18f
+                setColor(Color.parseColor("#F0222228"))
+                setStroke(3, Color.parseColor("#6E6E7A"))
+            }
+            setPadding((12 * d).toInt(), (8 * d).toInt(), (12 * d).toInt(), (8 * d).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                setMargins((6 * d).toInt(), (36 * d).toInt(), 0, 0)
+            }
         }
 
-        // Полоска яркости: от 0 (абсолютный черный) до 100 (системная яркость)
-        val brightBox = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(0, 4, 0, 6)
+        val pctText = TextView(this).apply {
+            text = "$savedDarkLevel%"
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            width = (42 * d).toInt()
         }
-        val sunLabel = TextView(this).apply {
-            text = "☀️"
-            textSize = 11f
-            gravity = Gravity.CENTER
-        }
-        val sb = SeekBar(this).apply {
+
+        val seekBar = SeekBar(this).apply {
             max = 100
-            progress = bs.level
-            layoutParams = LinearLayout.LayoutParams((44 * d).toInt(), (24 * d).toInt())
+            progress = savedDarkLevel
+            layoutParams = LinearLayout.LayoutParams((160 * d).toInt(), (36 * d).toInt())
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar?, prog: Int, fromUser: Boolean) {
-                    if (fromUser) bs.setBrightnessLevel(prog)
+                    pctText.text = "$prog%"
+                    if (fromUser) {
+                        savedDarkLevel = prog
+                        bs.setBrightnessLevel(prog)
+                    }
                 }
                 override fun onStartTrackingTouch(s: SeekBar?) {}
                 override fun onStopTrackingTouch(s: SeekBar?) {}
             })
         }
-        seekBrightness = sb
-        brightBox.addView(sunLabel)
-        brightBox.addView(sb)
 
-        // Логичная последовательность кнопок: Старт/Пауза -> +Клик -> +Свайп -> -Удалить -> Закрыть
+        lateinit var arrowBtn: TextView
+
+        fun toggleDrawer() {
+            if (sliderDrawer.visibility == View.VISIBLE) {
+                sliderDrawer.visibility = View.GONE
+                arrowBtn.text = "▶"
+                if (bs.isActive()) bs.hide()
+            } else {
+                seekBar.progress = savedDarkLevel
+                pctText.text = "$savedDarkLevel%"
+                sliderDrawer.visibility = View.VISIBLE
+                arrowBtn.text = "◀"
+            }
+        }
+
+        val btnHideDrawer = TextView(this).apply {
+            text = "◀"
+            setTextColor(Color.WHITE)
+            textSize = 16f
+            setPadding((8 * d).toInt(), (4 * d).toInt(), (4 * d).toInt(), (4 * d).toInt())
+            setOnClickListener { toggleDrawer() }
+        }
+
+        sliderDrawer.addView(seekBar)
+        sliderDrawer.addView(pctText)
+        sliderDrawer.addView(btnHideDrawer)
+
+        val drag = TextView(this).apply {
+            text = "≡"
+            setTextColor(Color.WHITE)
+            textSize = 22f
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, 4)
+        }
+
+        val sunRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 14f
+                setColor(Color.parseColor("#3E3E46"))
+                setStroke(2, Color.parseColor("#6E6E7A"))
+            }
+            layoutParams = LinearLayout.LayoutParams(btnSz, btnSz).apply {
+                setMargins(0, 5, 0, 5)
+            }
+        }
+
+        val sunIcon = TextView(this).apply {
+            text = "☀️"
+            textSize = 17f
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.4f)
+            setOnClickListener {
+                sliderDrawer.visibility = View.GONE
+                arrowBtn.text = "▶"
+                panel?.visibility = View.GONE
+                nm.nodes.forEach {
+                    it.startView.visibility = View.GONE
+                    it.endView?.visibility = View.GONE
+                }
+                val target = if (savedDarkLevel >= 100) 0 else savedDarkLevel
+                bs.setBrightnessLevel(target)
+                Toast.makeText(this@ClickerService, "Свет вернёт кнопка Громкость Вниз", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        arrowBtn = TextView(this).apply {
+            text = "▶"
+            textSize = 11f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadii = floatArrayOf(0f, 0f, 12f, 12f, 12f, 12f, 0f, 0f)
+                setColor(Color.parseColor("#52525C"))
+            }
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.8f)
+            setOnClickListener { toggleDrawer() }
+        }
+
+        sunRow.addView(sunIcon)
+        sunRow.addView(arrowBtn)
+
         btnPlay = OverlayHelper.makePanelButton(this, "▶") {
             if (isRunning) stopClicks() else startClicks()
         }
@@ -140,12 +241,14 @@ class ClickerService : AccessibilityService() {
             removePanel()
         }
 
-        listOf(drag, brightBox, btnPlay, bAdd, bSw, bDel, bCls).forEach { box.addView(it) }
+        listOf(drag, sunRow, btnPlay, bAdd, bSw, bDel, bCls).forEach { box.addView(it) }
+        rootRow.addView(box)
+        rootRow.addView(sliderDrawer)
 
-        val par = OverlayHelper.createOverlayParams(20, 220)
-        OverlayHelper.makeViewDraggable(wm, drag, box, par, null)
-        wm.addView(box, par)
-        panel = box
+        val par = OverlayHelper.createOverlayParams(24, 220)
+        OverlayHelper.makeViewDraggable(wm, drag, rootRow, par, null)
+        wm.addView(rootRow, par)
+        panel = rootRow
     }
 
     private fun startClicks() {
@@ -166,8 +269,7 @@ class ClickerService : AccessibilityService() {
 
     fun stopAll() {
         stopClicks()
-        bs.hide()
-        seekBrightness?.progress = 100
+        bs.hide(panel, nm.nodes)
     }
 
     private fun removePanel() {
@@ -180,11 +282,11 @@ class ClickerService : AccessibilityService() {
     }
 
     override fun onKeyEvent(e: KeyEvent): Boolean {
-        if ((isRunning || bs.isActive()) &&
+        if (bs.isActive() &&
             e.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN &&
             e.action == KeyEvent.ACTION_DOWN
         ) {
-            stopAll()
+            bs.hide(panel, nm.nodes)
             return true
         }
         return super.onKeyEvent(e)
@@ -192,9 +294,7 @@ class ClickerService : AccessibilityService() {
 
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {}
 
-    override fun onInterrupt() {
-        // Не сбрасываем состояние при временных системных прерываниях
-    }
+    override fun onInterrupt() {}
 
     override fun onDestroy() {
         removePanel()
