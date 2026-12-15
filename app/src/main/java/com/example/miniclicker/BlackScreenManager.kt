@@ -10,15 +10,15 @@ import android.view.WindowManager
 class BlackScreenManager(private val ctx: Context, private val wm: WindowManager) {
     private var view: View? = null
     private var params: WindowManager.LayoutParams? = null
-    var level: Int = 100 // 100 = обычная яркость, 0 = абсолютный черный
+    var level: Int = 100
         private set
 
     fun isActive() = level < 100
 
-    fun setBrightnessLevel(newLevel: Int) {
+    fun setBrightnessLevel(newLevel: Int, panel: View? = null, nodes: List<ActionNode>? = null) {
         level = newLevel.coerceIn(0, 100)
         if (level >= 100) {
-            hide()
+            hide(panel, nodes)
             return
         }
         val alpha = ((100 - level) * 255 / 100).coerceIn(0, 255)
@@ -52,12 +52,17 @@ class BlackScreenManager(private val ctx: Context, private val wm: WindowManager
         }
     }
 
-    fun hide() {
+    fun hide(panel: View? = null, nodes: List<ActionNode>? = null) {
         level = 100
         view?.let {
             if (it.isAttachedToWindow) wm.removeView(it)
             view = null
             params = null
+        }
+        panel?.visibility = View.VISIBLE
+        nodes?.forEach {
+            it.startView.visibility = View.VISIBLE
+            it.endView?.visibility = View.VISIBLE
         }
     }
 }
