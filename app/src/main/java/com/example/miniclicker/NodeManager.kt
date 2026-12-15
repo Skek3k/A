@@ -10,20 +10,28 @@ class NodeManager(private val ctx: Context, private val wm: WindowManager) {
 
     fun addNode(isSwipe: Boolean, running: () -> Boolean) {
         val idx = nodes.size + 1
-        val defRad = (23 * ctx.resources.displayMetrics.density).toInt().coerceAtLeast(20)
+        val dm = ctx.resources.displayMetrics
+        val defRad = (24 * dm.density).toInt().coerceAtLeast(22)
+        val cx = (dm.widthPixels / 2 - defRad).coerceAtLeast(40)
+        val cy = (dm.heightPixels / 2 - defRad).coerceAtLeast(120)
+
         val sv = OverlayHelper.createCircleView(
             ctx,
             if (isSwipe) "${idx}S" else "$idx",
-            Color.parseColor("#CC00A8FF"),
+            Color.parseColor("#E60288D1"),
             defRad
         )
-        val sp = OverlayHelper.createOverlayParams(250 + idx * 35, 450 + idx * 35)
+        val offset = ((idx - 1) * 36) % 180
+        val sp = OverlayHelper.createOverlayParams(cx + offset, cy + offset)
 
         var ev: TextView? = null
         var ep: WindowManager.LayoutParams? = null
         if (isSwipe) {
-            ev = OverlayHelper.createCircleView(ctx, "${idx}E", Color.parseColor("#CCFF5500"), defRad)
-            ep = OverlayHelper.createOverlayParams(480 + idx * 35, 450 + idx * 35)
+            ev = OverlayHelper.createCircleView(ctx, "${idx}E", Color.parseColor("#E6E65100"), defRad)
+            ep = OverlayHelper.createOverlayParams(
+                (cx + 140 + offset).coerceAtMost(dm.widthPixels - defRad * 2),
+                cy + offset
+            )
         }
 
         val node = ActionNode(isSwipe, 2000L, 300L, true, defRad, sv, sp, ev, ep)
