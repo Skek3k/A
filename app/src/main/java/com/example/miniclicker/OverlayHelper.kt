@@ -4,6 +4,7 @@ import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.InputType
 import android.view.Gravity
@@ -29,24 +30,27 @@ object OverlayHelper {
     }
 
     fun makePanelButton(ctx: Context, label: String, onClick: () -> Unit): Button {
-        val sz = (42 * ctx.resources.displayMetrics.density).toInt()
+        val d = ctx.resources.displayMetrics.density
+        val sz = (46 * d).toInt()
         return Button(ctx).apply {
             text = label
-            textSize = 15f
+            textSize = 18f
+            typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
             setPadding(0, 0, 0, 0)
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = 12f
-                setColor(Color.parseColor("#333333"))
+                cornerRadius = 14f
+                setColor(Color.parseColor("#3E3E46"))
+                setStroke(2, Color.parseColor("#6E6E7A"))
             }
-            layoutParams = LinearLayout.LayoutParams(sz, sz).apply { setMargins(0, 4, 0, 4) }
+            layoutParams = LinearLayout.LayoutParams(sz, sz).apply { setMargins(0, 5, 0, 5) }
             setOnClickListener { onClick() }
         }
     }
 
     fun createCircleView(ctx: Context, label: String, color: Int, radiusPx: Int): TextView {
-        val sz = (radiusPx * 2).coerceAtLeast(36)
+        val sz = (radiusPx * 2).coerceAtLeast(40)
         val bg = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(color)
@@ -55,7 +59,8 @@ object OverlayHelper {
         return TextView(ctx).apply {
             text = label
             setTextColor(Color.WHITE)
-            textSize = 13f
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             background = bg
             width = sz
@@ -64,7 +69,7 @@ object OverlayHelper {
     }
 
     fun updateCircleRadius(view: TextView, radiusPx: Int) {
-        val sz = (radiusPx * 2).coerceAtLeast(36)
+        val sz = (radiusPx * 2).coerceAtLeast(40)
         view.width = sz
         view.height = sz
     }
@@ -107,8 +112,17 @@ object OverlayHelper {
                     val dx = (e.rawX - tx).toInt()
                     val dy = (e.rawY - ty).toInt()
                     if (abs(dx) > 6 || abs(dy) > 6) moved = true
-                    p.x = ix + dx
-                    p.y = iy + dy
+
+                    val dm = move.context.resources.displayMetrics
+                    val vw = if (move.width > 0) move.width else 80
+                    val vh = if (move.height > 0) move.height else 80
+                    val minX = -(vw / 3)
+                    val maxX = dm.widthPixels - (vw * 2 / 3)
+                    val minY = 0
+                    val maxY = dm.heightPixels - (vh / 2)
+
+                    p.x = (ix + dx).coerceIn(minX, maxX.coerceAtLeast(minX))
+                    p.y = (iy + dy).coerceIn(minY, maxY.coerceAtLeast(minY))
                     if (move.isAttachedToWindow) wm.updateViewLayout(move, p)
                     true
                 }
@@ -124,7 +138,7 @@ object OverlayHelper {
     fun showNodeConfigDialog(ctx: Context, wm: WindowManager, node: ActionNode, idx: Int) {
         val lay = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#1E1E1E"))
+            setBackgroundColor(Color.parseColor("#1E1E22"))
             setPadding(44, 32, 44, 24)
         }
 
@@ -140,7 +154,7 @@ object OverlayHelper {
             setText(valStr)
             setTextColor(Color.WHITE)
             setHintTextColor(Color.GRAY)
-            setBackgroundColor(Color.parseColor("#2E2E2E"))
+            setBackgroundColor(Color.parseColor("#2E2E36"))
             setPadding(24, 18, 24, 18)
         }
 
@@ -170,8 +184,9 @@ object OverlayHelper {
             text = "Настройка цели #$idx"
             setTextColor(Color.WHITE)
             textSize = 18f
+            typeface = Typeface.DEFAULT_BOLD
             setPadding(44, 32, 44, 12)
-            setBackgroundColor(Color.parseColor("#1E1E1E"))
+            setBackgroundColor(Color.parseColor("#1E1E22"))
         }
 
         val dialog = AlertDialog.Builder(ctx)
@@ -197,7 +212,7 @@ object OverlayHelper {
 
         dialog.window?.apply {
             setType(overlayType())
-            setBackgroundDrawable(GradientDrawable().apply { setColor(Color.parseColor("#1E1E1E")) })
+            setBackgroundDrawable(GradientDrawable().apply { setColor(Color.parseColor("#1E1E22")) })
         }
         dialog.show()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(Color.parseColor("#4FC3F7"))
