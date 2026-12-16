@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -33,6 +34,7 @@ class ClickerService : AccessibilityService() {
     private lateinit var bs: BlackScreenManager
     private val handler = Handler(Looper.getMainLooper())
     private var panel: LinearLayout? = null
+    private var panelParams: WindowManager.LayoutParams? = null
     private var isRunning = false
     private var step = 0
     private var savedDarkLevel = 0
@@ -71,9 +73,22 @@ class ClickerService : AccessibilityService() {
         }
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        handler.post {
+            nm.keepAllInBounds()
+            val pView = panel
+            val pPar = panelParams
+            if (pView != null && pPar != null) {
+                OverlayHelper.clampToScreen(this, pView, pPar, wm)
+            }
+        }
+    }
+
     fun toggleFloatingPanel() {
         if (panel != null) removePanel() else createPanel()
     }
+
     private fun createPanel() {
         val d = resources.displayMetrics.density
         val p = (6 * d).toInt()
@@ -153,8 +168,11 @@ class ClickerService : AccessibilityService() {
                 sliderDrawer.visibility = View.VISIBLE
                 arrowBtn.text = "◀"
             }
+            val pPar = panelParams
+            if (pPar != null) {
+                rootRow.post { OverlayHelper.clampToScreen(this, rootRow, pPar, wm) }
+            }
         }
-
         val btnHideDrawer = TextView(this).apply {
             text = "◀"
             setTextColor(Color.WHITE)
@@ -249,6 +267,7 @@ class ClickerService : AccessibilityService() {
         OverlayHelper.makeViewDraggable(wm, drag, rootRow, par, null)
         wm.addView(rootRow, par)
         panel = rootRow
+        panelParams = par
     }
 
     private fun startClicks() {
@@ -278,6 +297,7 @@ class ClickerService : AccessibilityService() {
         panel?.let {
             if (it.isAttachedToWindow) wm.removeView(it)
             panel = null
+            panelParams = null
         }
     }
 
