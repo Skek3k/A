@@ -15,10 +15,10 @@ class BlackScreenManager(private val ctx: Context, private val wm: WindowManager
 
     fun isActive() = level < 100
 
-    fun setBrightnessLevel(newLevel: Int, panel: View? = null, nodes: List<ActionNode>? = null) {
+    fun setBrightnessLevel(newLevel: Int) {
         level = newLevel.coerceIn(0, 100)
         if (level >= 100) {
-            hide(panel, nodes)
+            hide()
             return
         }
         val alpha = ((100 - level) * 255 / 100).coerceIn(0, 255)
