@@ -29,6 +29,27 @@ object OverlayHelper {
         return f
     }
 
+    fun clampToScreen(ctx: Context, view: View, p: WindowManager.LayoutParams, wm: WindowManager) {
+        val dm = ctx.resources.displayMetrics
+        val vw = when {
+            view.width > 0 -> view.width
+            view.measuredWidth > 0 -> view.measuredWidth
+            else -> (48 * dm.density).toInt()
+        }
+        val vh = when {
+            view.height > 0 -> view.height
+            view.measuredHeight > 0 -> view.measuredHeight
+            else -> (48 * dm.density).toInt()
+        }
+        val maxX = (dm.widthPixels - vw).coerceAtLeast(0)
+        val maxY = (dm.heightPixels - vh).coerceAtLeast(0)
+        p.x = p.x.coerceIn(0, maxX)
+        p.y = p.y.coerceIn(0, maxY)
+        if (view.isAttachedToWindow) {
+            wm.updateViewLayout(view, p)
+        }
+    }
+
     fun makePanelButton(ctx: Context, label: String, onClick: () -> Unit): Button {
         val d = ctx.resources.displayMetrics.density
         val sz = (46 * d).toInt()
@@ -82,8 +103,8 @@ object OverlayHelper {
         PixelFormat.TRANSLUCENT
     ).apply {
         gravity = Gravity.TOP or Gravity.START
-        x = ix
-        y = iy
+        x = ix.coerceAtLeast(0)
+        y = iy.coerceAtLeast(0)
     }
 
     fun makeViewDraggable(
@@ -112,18 +133,9 @@ object OverlayHelper {
                     val dx = (e.rawX - tx).toInt()
                     val dy = (e.rawY - ty).toInt()
                     if (abs(dx) > 6 || abs(dy) > 6) moved = true
-
-                    val dm = move.context.resources.displayMetrics
-                    val vw = if (move.width > 0) move.width else 80
-                    val vh = if (move.height > 0) move.height else 80
-                    val minX = -(vw / 3)
-                    val maxX = dm.widthPixels - (vw * 2 / 3)
-                    val minY = 0
-                    val maxY = dm.heightPixels - (vh / 2)
-
-                    p.x = (ix + dx).coerceIn(minX, maxX.coerceAtLeast(minX))
-                    p.y = (iy + dy).coerceIn(minY, maxY.coerceAtLeast(minY))
-                    if (move.isAttachedToWindow) wm.updateViewLayout(move, p)
+                    p.x = ix + dx
+                    p.y = iy + dy
+                    clampToScreen(move.context, move, p, wm)
                     true
                 }
                 MotionEvent.ACTION_UP -> {
@@ -198,10 +210,10 @@ object OverlayHelper {
                 val newRad = (inRad.text.toString().toIntOrNull() ?: 23).coerceIn(10, 300)
                 node.radiusPx = newRad
                 updateCircleRadius(node.startView, newRad)
-                if (node.startView.isAttachedToWindow) wm.updateViewLayout(node.startView, node.startParams)
+                clampToScreen(ctx, node.startView, node.startParams, wm)
                 node.endView?.let { ev ->
                     updateCircleRadius(ev, newRad)
-                    if (ev.isAttachedToWindow && node.endParams != null) wm.updateViewLayout(ev, node.endParams)
+                    node.endParams?.let { ep -> clampToScreen(ctx, ev, ep, wm) }
                 }
                 if (node.isSwipe && inSw != null) {
                     node.swipeDurationMs = (inSw.text.toString().toLongOrNull() ?: 300L).coerceIn(10L, 60_000L)
