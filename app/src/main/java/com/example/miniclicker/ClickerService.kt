@@ -32,9 +32,12 @@ class ClickerService : AccessibilityService() {
     private lateinit var wm: WindowManager
     private lateinit var nm: NodeManager
     private lateinit var bs: BlackScreenManager
+    private var lineOverlay: SwipeLineOverlay? = null
     private val handler = Handler(Looper.getMainLooper())
     private var panel: LinearLayout? = null
     private var panelParams: WindowManager.LayoutParams? = null
+    private var panelRelX = 0.04f
+    private var panelRelY = 0.15f
     private var isRunning = false
     private var step = 0
     private var savedDarkLevel = 0
@@ -63,7 +66,7 @@ class ClickerService : AccessibilityService() {
         super.onServiceConnected()
         instance = this
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        nm = NodeManager(this, wm)
+        nm = NodeManager(this, wm) { lineOverlay?.invalidate() }
         bs = BlackScreenManager(this, wm)
         val filter = IntentFilter(Intent.ACTION_SCREEN_OFF)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -76,23 +79,27 @@ class ClickerService : AccessibilityService() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         handler.post {
-            nm.keepAllInBounds()
+            nm.applyProportionalLayout()
             val pView = panel
             val pPar = panelParams
             if (pView != null && pPar != null) {
-                OverlayHelper.clampToScreen(this, pView, pPar, wm)
+                OverlayHelper.applyRelative(this, pView, pPar, wm, panelRelX, panelRelY)
             }
+            lineOverlay?.invalidate()
         }
     }
 
     fun toggleFloatingPanel() {
         if (panel != null) removePanel() else createPanel()
     }
-
     private fun createPanel() {
         val d = resources.displayMetrics.density
         val p = (6 * d).toInt()
         val btnSz = (46 * d).toInt()
+
+        val lo = SwipeLineOverlay(this) { nm.nodes }
+        wm.addView(lo, SwipeLineOverlay.createParams())
+        lineOverlay = lo
 
         val rootRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -106,7 +113,7 @@ class ClickerService : AccessibilityService() {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = 20f
                 setColor(Color.parseColor("#F018181C"))
-                setStroke(3, Color.parseColor("#6E6E7A"))
+                setStroke(3, Color.parseColor("#8A8A98"))
             }
             setPadding(p, p, p, p)
         }
@@ -119,7 +126,7 @@ class ClickerService : AccessibilityService() {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = 18f
                 setColor(Color.parseColor("#F0222228"))
-                setStroke(3, Color.parseColor("#6E6E7A"))
+                setStroke(3, Color.parseColor("#8A8A98"))
             }
             setPadding((12 * d).toInt(), (8 * d).toInt(), (12 * d).toInt(), (8 * d).toInt())
             layoutParams = LinearLayout.LayoutParams(
@@ -170,13 +177,20 @@ class ClickerService : AccessibilityService() {
             }
             val pPar = panelParams
             if (pPar != null) {
-                rootRow.post { OverlayHelper.clampToScreen(this, rootRow, pPar, wm) }
+                rootRow.post {
+                    OverlayHelper.clampToScreen(this, rootRow, pPar, wm)
+                    val (rx, ry) = OverlayHelper.calcRelative(this, rootRow, pPar)
+                    panelRelX = rx
+                    panelRelY = ry
+                }
             }
         }
+
         val btnHideDrawer = TextView(this).apply {
             text = "◀"
             setTextColor(Color.WHITE)
             textSize = 16f
+            typeface = Typeface.DEFAULT_BOLD
             setPadding((8 * d).toInt(), (4 * d).toInt(), (4 * d).toInt(), (4 * d).toInt())
             setOnClickListener { toggleDrawer() }
         }
@@ -188,7 +202,8 @@ class ClickerService : AccessibilityService() {
         val drag = TextView(this).apply {
             text = "≡"
             setTextColor(Color.WHITE)
-            textSize = 22f
+            textSize = 24f
+            typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, 4)
         }
@@ -200,7 +215,7 @@ class ClickerService : AccessibilityService() {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = 14f
                 setColor(Color.parseColor("#3E3E46"))
-                setStroke(2, Color.parseColor("#6E6E7A"))
+                setStroke(2, Color.parseColor("#8A8A98"))
             }
             layoutParams = LinearLayout.LayoutParams(btnSz, btnSz).apply {
                 setMargins(0, 5, 0, 5)
@@ -208,14 +223,17 @@ class ClickerService : AccessibilityService() {
         }
 
         val sunIcon = TextView(this).apply {
-            text = "☀️"
-            textSize = 17f
+            text = "☀"
+            setTextColor(Color.WHITE)
+            textSize = 20f
+            typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.4f)
             setOnClickListener {
                 sliderDrawer.visibility = View.GONE
                 arrowBtn.text = "▶"
                 panel?.visibility = View.GONE
+                lineOverlay?.visibility = View.GONE
                 nm.nodes.forEach {
                     it.startView.visibility = View.GONE
                     it.endView?.visibility = View.GONE
@@ -246,16 +264,16 @@ class ClickerService : AccessibilityService() {
         btnPlay = OverlayHelper.makePanelButton(this, "▶") {
             if (isRunning) stopClicks() else startClicks()
         }
-        val bAdd = OverlayHelper.makePanelButton(this, "➕") {
+        val bAdd = OverlayHelper.makePanelButton(this, "+") {
             if (!isRunning) nm.addNode(false) { isRunning }
         }
-        val bSw = OverlayHelper.makePanelButton(this, "〰️") {
+        val bSw = OverlayHelper.makePanelButton(this, "⇄") {
             if (!isRunning) nm.addNode(true) { isRunning }
         }
-        val bDel = OverlayHelper.makePanelButton(this, "➖") {
+        val bDel = OverlayHelper.makePanelButton(this, "−") {
             if (!isRunning) nm.removeLast()
         }
-        val bCls = OverlayHelper.makePanelButton(this, "✖") {
+        val bCls = OverlayHelper.makePanelButton(this, "✕") {
             removePanel()
         }
 
@@ -264,10 +282,22 @@ class ClickerService : AccessibilityService() {
         rootRow.addView(sliderDrawer)
 
         val par = OverlayHelper.createOverlayParams(24, 220)
-        OverlayHelper.makeViewDraggable(wm, drag, rootRow, par, null)
+        OverlayHelper.makeViewDraggable(
+            wm, drag, rootRow, par,
+            onMoved = {
+                val (rx, ry) = OverlayHelper.calcRelative(this, rootRow, par)
+                panelRelX = rx
+                panelRelY = ry
+            }
+        )
         wm.addView(rootRow, par)
         panel = rootRow
         panelParams = par
+        rootRow.post {
+            val (rx, ry) = OverlayHelper.calcRelative(this, rootRow, par)
+            panelRelX = rx
+            panelRelY = ry
+        }
     }
 
     private fun startClicks() {
@@ -286,9 +316,20 @@ class ClickerService : AccessibilityService() {
         nm.setTouchable(true)
     }
 
+    private fun restoreVisibility() {
+        panel?.visibility = View.VISIBLE
+        lineOverlay?.visibility = View.VISIBLE
+        lineOverlay?.invalidate()
+        nm.nodes.forEach {
+            it.startView.visibility = View.VISIBLE
+            it.endView?.visibility = View.VISIBLE
+        }
+    }
+
     fun stopAll() {
         stopClicks()
-        bs.hide(panel, nm.nodes)
+        bs.hide()
+        restoreVisibility()
     }
 
     private fun removePanel() {
@@ -299,6 +340,10 @@ class ClickerService : AccessibilityService() {
             panel = null
             panelParams = null
         }
+        lineOverlay?.let {
+            if (it.isAttachedToWindow) wm.removeView(it)
+            lineOverlay = null
+        }
     }
 
     override fun onKeyEvent(e: KeyEvent): Boolean {
@@ -306,7 +351,8 @@ class ClickerService : AccessibilityService() {
             e.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN &&
             e.action == KeyEvent.ACTION_DOWN
         ) {
-            bs.hide(panel, nm.nodes)
+            bs.hide()
+            restoreVisibility()
             return true
         }
         return super.onKeyEvent(e)
