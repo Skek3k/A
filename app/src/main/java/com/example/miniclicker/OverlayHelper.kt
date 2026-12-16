@@ -17,8 +17,20 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 object OverlayHelper {
+    val SWIPE_PALETTE = intArrayOf(
+        Color.parseColor("#E6FF1744"),
+        Color.parseColor("#E600E676"),
+        Color.parseColor("#E6FF9100"),
+        Color.parseColor("#E6D500F9"),
+        Color.parseColor("#E600E5FF"),
+        Color.parseColor("#E6FFEA00"),
+        Color.parseColor("#E6FF4081"),
+        Color.parseColor("#E6651FFF")
+    )
+
     fun overlayType(): Int = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
 
     fun baseFlags(touchable: Boolean = true): Int {
@@ -29,18 +41,46 @@ object OverlayHelper {
         return f
     }
 
-    fun clampToScreen(ctx: Context, view: View, p: WindowManager.LayoutParams, wm: WindowManager) {
-        val dm = ctx.resources.displayMetrics
+    fun getViewSize(ctx: Context, view: View): Pair<Int, Int> {
+        val d = ctx.resources.displayMetrics.density
         val vw = when {
             view.width > 0 -> view.width
             view.measuredWidth > 0 -> view.measuredWidth
-            else -> (48 * dm.density).toInt()
+            else -> (48 * d).toInt()
         }
         val vh = when {
             view.height > 0 -> view.height
             view.measuredHeight > 0 -> view.measuredHeight
-            else -> (48 * dm.density).toInt()
+            else -> (48 * d).toInt()
         }
+        return vw to vh
+    }
+
+    fun calcRelative(ctx: Context, view: View, p: WindowManager.LayoutParams): Pair<Float, Float> {
+        val dm = ctx.resources.displayMetrics
+        val (vw, vh) = getViewSize(ctx, view)
+        val maxX = (dm.widthPixels - vw).coerceAtLeast(1)
+        val maxY = (dm.heightPixels - vh).coerceAtLeast(1)
+        val rx = (p.x.toFloat() / maxX).coerceIn(0f, 1f)
+        val ry = (p.y.toFloat() / maxY).coerceIn(0f, 1f)
+        return rx to ry
+    }
+
+    fun applyRelative(ctx: Context, view: View, p: WindowManager.LayoutParams, wm: WindowManager, rx: Float, ry: Float) {
+        val dm = ctx.resources.displayMetrics
+        val (vw, vh) = getViewSize(ctx, view)
+        val maxX = (dm.widthPixels - vw).coerceAtLeast(0)
+        val maxY = (dm.heightPixels - vh).coerceAtLeast(0)
+        p.x = (rx.coerceIn(0f, 1f) * maxX).roundToInt().coerceIn(0, maxX)
+        p.y = (ry.coerceIn(0f, 1f) * maxY).roundToInt().coerceIn(0, maxY)
+        if (view.isAttachedToWindow) {
+            wm.updateViewLayout(view, p)
+        }
+    }
+
+    fun clampToScreen(ctx: Context, view: View, p: WindowManager.LayoutParams, wm: WindowManager) {
+        val dm = ctx.resources.displayMetrics
+        val (vw, vh) = getViewSize(ctx, view)
         val maxX = (dm.widthPixels - vw).coerceAtLeast(0)
         val maxY = (dm.heightPixels - vh).coerceAtLeast(0)
         p.x = p.x.coerceIn(0, maxX)
@@ -55,15 +95,16 @@ object OverlayHelper {
         val sz = (46 * d).toInt()
         return Button(ctx).apply {
             text = label
-            textSize = 18f
+            textSize = 21f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
+            setShadowLayer(3f, 0f, 1f, Color.BLACK)
             setPadding(0, 0, 0, 0)
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = 14f
                 setColor(Color.parseColor("#3E3E46"))
-                setStroke(2, Color.parseColor("#6E6E7A"))
+                setStroke(2, Color.parseColor("#8A8A98"))
             }
             layoutParams = LinearLayout.LayoutParams(sz, sz).apply { setMargins(0, 5, 0, 5) }
             setOnClickListener { onClick() }
@@ -80,7 +121,8 @@ object OverlayHelper {
         return TextView(ctx).apply {
             text = label
             setTextColor(Color.WHITE)
-            textSize = 14f
+            setShadowLayer(4f, 0f, 1f, Color.BLACK)
+            textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             background = bg
@@ -106,13 +148,13 @@ object OverlayHelper {
         x = ix.coerceAtLeast(0)
         y = iy.coerceAtLeast(0)
     }
-
     fun makeViewDraggable(
         wm: WindowManager,
         touch: View,
         move: View,
         p: WindowManager.LayoutParams,
-        click: (() -> Unit)?
+        onMoved: (() -> Unit)? = null,
+        click: (() -> Unit)? = null
     ) {
         var ix = 0
         var iy = 0
@@ -136,10 +178,11 @@ object OverlayHelper {
                     p.x = ix + dx
                     p.y = iy + dy
                     clampToScreen(move.context, move, p, wm)
+                    onMoved?.invoke()
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!moved) click?.invoke()
+                    if (!moved) click?.invoke() else onMoved?.invoke()
                     true
                 }
                 else -> false
@@ -147,7 +190,7 @@ object OverlayHelper {
         }
     }
 
-    fun showNodeConfigDialog(ctx: Context, wm: WindowManager, node: ActionNode, idx: Int) {
+    fun showNodeConfigDialog(ctx: Context, wm: WindowManager, node: ActionNode, idx: Int, onUpdated: () -> Unit) {
         val lay = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#1E1E22"))
@@ -193,7 +236,7 @@ object OverlayHelper {
         }
 
         val titleView = TextView(ctx).apply {
-            text = "Настройка цели #$idx"
+            text = if (node.isSwipe) "Настройка свайпа #$idx" else "Настройка клика #$idx"
             setTextColor(Color.WHITE)
             textSize = 18f
             typeface = Typeface.DEFAULT_BOLD
@@ -211,13 +254,23 @@ object OverlayHelper {
                 node.radiusPx = newRad
                 updateCircleRadius(node.startView, newRad)
                 clampToScreen(ctx, node.startView, node.startParams, wm)
+                val (srx, sry) = calcRelative(ctx, node.startView, node.startParams)
+                node.startRelX = srx
+                node.startRelY = sry
+
                 node.endView?.let { ev ->
                     updateCircleRadius(ev, newRad)
-                    node.endParams?.let { ep -> clampToScreen(ctx, ev, ep, wm) }
+                    node.endParams?.let { ep ->
+                        clampToScreen(ctx, ev, ep, wm)
+                        val (erx, ery) = calcRelative(ctx, ev, ep)
+                        node.endRelX = erx
+                        node.endRelY = ery
+                    }
                 }
                 if (node.isSwipe && inSw != null) {
                     node.swipeDurationMs = (inSw.text.toString().toLongOrNull() ?: 300L).coerceIn(10L, 60_000L)
                 }
+                onUpdated()
             }
             .setNegativeButton("Отмена", null)
             .create()
