@@ -39,14 +39,25 @@ class NodeManager(private val ctx: Context, private val wm: WindowManager) {
             if (!running()) OverlayHelper.showNodeConfigDialog(ctx, wm, node, idx)
         }
         wm.addView(sv, sp)
+        OverlayHelper.clampToScreen(ctx, sv, sp, wm)
 
         if (ev != null && ep != null) {
             OverlayHelper.makeViewDraggable(wm, ev, ev, ep) {
                 if (!running()) OverlayHelper.showNodeConfigDialog(ctx, wm, node, idx)
             }
             wm.addView(ev, ep)
+            OverlayHelper.clampToScreen(ctx, ev, ep, wm)
         }
         nodes.add(node)
+    }
+
+    fun keepAllInBounds() {
+        nodes.forEach {
+            OverlayHelper.clampToScreen(ctx, it.startView, it.startParams, wm)
+            if (it.endView != null && it.endParams != null) {
+                OverlayHelper.clampToScreen(ctx, it.endView, it.endParams, wm)
+            }
+        }
     }
 
     fun removeLast() {
