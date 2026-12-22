@@ -31,7 +31,7 @@ object GestureExecutor {
             val swJitter = if (node.useJitter) Random.nextLong(-20L, 21L) else 0L
             (node.swipeDurationMs + swJitter).coerceAtLeast(15L)
         } else {
-            if (node.useJitter) Random.nextLong(25L, 56L) else 35L
+            if (node.useJitter) Random.nextLong(55L, 76L) else 60L
         }
 
         val stroke = GestureDescription.StrokeDescription(path, 0, dur)

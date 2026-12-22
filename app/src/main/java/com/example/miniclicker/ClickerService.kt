@@ -40,7 +40,7 @@ class ClickerService : AccessibilityService() {
     private var panelRelY = 0.15f
     private var isRunning = false
     private var step = 0
-    private var savedDarkLevel = 0
+    private var savedDarkLevel = 100
     private lateinit var btnPlay: Button
 
     private val offRec = object : BroadcastReceiver() {
@@ -51,7 +51,11 @@ class ClickerService : AccessibilityService() {
 
     private val loop = object : Runnable {
         override fun run() {
-            if (!isRunning || nm.nodes.isEmpty()) return
+            if (!isRunning) return
+            if (nm.nodes.isEmpty()) {
+                handler.postDelayed(this, 200)
+                return
+            }
             if (step >= nm.nodes.size) step = 0
             val n = nm.nodes[step]
             GestureExecutor.perform(this@ClickerService, n)
@@ -301,7 +305,6 @@ class ClickerService : AccessibilityService() {
     }
 
     private fun startClicks() {
-        if (nm.nodes.isEmpty()) return
         isRunning = true
         step = 0
         btnPlay.text = "⏸"
@@ -334,7 +337,7 @@ class ClickerService : AccessibilityService() {
 
     private fun removePanel() {
         stopAll()
-        nm.clearAll()
+        if (::nm.isInitialized) nm.clearAll()
         panel?.let {
             if (it.isAttachedToWindow) wm.removeView(it)
             panel = null

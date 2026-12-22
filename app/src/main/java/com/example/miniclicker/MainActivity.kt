@@ -73,8 +73,8 @@ class MainActivity : Activity() {
 
         val btnShow = makeStepButton("3. Открыть / Скрыть панель", "#0277BD") {
             val s = ClickerService.instance
-            if (s == null || !Settings.canDrawOverlays(this@MainActivity)) {
-                Toast.makeText(this@MainActivity, "Сначала выполни шаги 1 и 2!", Toast.LENGTH_SHORT).show()
+            if (s == null) {
+                Toast.makeText(this@MainActivity, "Сначала включи специальные возможности (шаг 2)!", Toast.LENGTH_SHORT).show()
             } else {
                 s.toggleFloatingPanel()
             }

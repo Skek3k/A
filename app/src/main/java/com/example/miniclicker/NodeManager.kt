@@ -42,7 +42,7 @@ class NodeManager(
         if (isSwipe) {
             ev = OverlayHelper.createCircleView(ctx, "2", nodeColor, defRad)
             ep = OverlayHelper.createOverlayParams(
-                (cx + 150 + offset).coerceAtMost(dm.widthPixels - defRad * 2),
+                (cx + 150 + offset).coerceAtMost(dm.widthPixels - defRad * 2).coerceAtLeast(defRad),
                 cy + offset
             )
         }
@@ -127,3 +127,4 @@ class NodeManager(
         }
     }
 }
+
