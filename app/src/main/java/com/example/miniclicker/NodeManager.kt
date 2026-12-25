@@ -13,27 +13,30 @@ class NodeManager(
     val nodes = mutableListOf<ActionNode>()
     private var swipeColorIndex = 0
 
-    fun addNode(isSwipe: Boolean, running: () -> Boolean) {
+    fun addNode(isSwipe: Boolean, isHold: Boolean = false, running: () -> Boolean) {
         val idx = nodes.size + 1
         val dm = ctx.resources.displayMetrics
         val defRad = (24 * dm.density).toInt().coerceAtLeast(22)
         val cx = (dm.widthPixels / 2 - defRad).coerceAtLeast(40)
         val cy = (dm.heightPixels / 2 - defRad).coerceAtLeast(120)
 
-        val nodeColor = if (isSwipe) {
-            val c = OverlayHelper.SWIPE_PALETTE[swipeColorIndex % OverlayHelper.SWIPE_PALETTE.size]
-            swipeColorIndex++
-            c
-        } else {
-            Color.parseColor("#E60288D1")
+        val nodeColor = when {
+            isHold -> Color.parseColor("#E6FF9800")
+            isSwipe -> {
+                val c = OverlayHelper.SWIPE_PALETTE[swipeColorIndex % OverlayHelper.SWIPE_PALETTE.size]
+                swipeColorIndex++
+                c
+            }
+            else -> Color.parseColor("#E60288D1")
         }
 
-        val sv = OverlayHelper.createCircleView(
-            ctx,
-            if (isSwipe) "1" else "$idx",
-            nodeColor,
-            defRad
-        )
+        val label = when {
+            isHold -> "H"
+            isSwipe -> "1"
+            else -> "$idx"
+        }
+
+        val sv = OverlayHelper.createCircleView(ctx, label, nodeColor, defRad)
         val offset = ((idx - 1) * 36) % 180
         val sp = OverlayHelper.createOverlayParams(cx + offset, cy + offset)
 
@@ -47,7 +50,10 @@ class NodeManager(
             )
         }
 
-        val node = ActionNode(isSwipe, nodeColor, 2000L, 300L, true, defRad, 0.5f, 0.5f, 0.7f, 0.5f, sv, sp, ev, ep)
+        val node = ActionNode(
+            isSwipe, nodeColor, 2000L, 300L, true, defRad,
+            0.5f, 0.5f, 0.7f, 0.5f, sv, sp, ev, ep, isHold, 3000L
+        )
 
         OverlayHelper.makeViewDraggable(
             wm, sv, sv, sp,
@@ -127,4 +133,3 @@ class NodeManager(
         }
     }
 }
-
