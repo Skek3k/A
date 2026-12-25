@@ -90,7 +90,7 @@ object OverlayHelper {
         }
     }
 
-    fun makePanelButton(ctx: Context, label: String, onClick: () -> Unit): Button {
+    fun makePanelButton(ctx: Context, label: String, marginH: Int = 0, onClick: () -> Unit): Button {
         val d = ctx.resources.displayMetrics.density
         val sz = (46 * d).toInt()
         return Button(ctx).apply {
@@ -106,7 +106,7 @@ object OverlayHelper {
                 setColor(Color.parseColor("#3E3E46"))
                 setStroke(2, Color.parseColor("#8A8A98"))
             }
-            layoutParams = LinearLayout.LayoutParams(sz, sz).apply { setMargins(0, 5, 0, 5) }
+            layoutParams = LinearLayout.LayoutParams(sz, sz).apply { setMargins(marginH, 5, marginH, 5) }
             setOnClickListener { onClick() }
         }
     }
@@ -148,6 +148,7 @@ object OverlayHelper {
         x = ix.coerceAtLeast(0)
         y = iy.coerceAtLeast(0)
     }
+
     fun makeViewDraggable(
         wm: WindowManager,
         touch: View,
@@ -225,7 +226,7 @@ object OverlayHelper {
         lay.addView(makeLabel("Задержка (1 - 1000000 мс):"))
         lay.addView(inDel)
         lay.addView(chkJitter)
-        lay.addView(makeLabel("Радиус зоны клика (10 - 300 px):"))
+        lay.addView(makeLabel("Радиус зоны действия (10 - 300 px):"))
         lay.addView(inRad)
 
         var inSw: EditText? = null
@@ -235,8 +236,19 @@ object OverlayHelper {
             lay.addView(inSw)
         }
 
+        var inHold: EditText? = null
+        if (node.isHold) {
+            inHold = makeInput(node.holdDurationMs.toString())
+            lay.addView(makeLabel("Длительность зажатия (мс):"))
+            lay.addView(inHold)
+        }
+
         val titleView = TextView(ctx).apply {
-            text = if (node.isSwipe) "Настройка свайпа #$idx" else "Настройка клика #$idx"
+            text = when {
+                node.isHold -> "Настройка зажатия #$idx"
+                node.isSwipe -> "Настройка свайпа #$idx"
+                else -> "Настройка клика #$idx"
+            }
             setTextColor(Color.WHITE)
             textSize = 18f
             typeface = Typeface.DEFAULT_BOLD
@@ -270,7 +282,69 @@ object OverlayHelper {
                 if (node.isSwipe && inSw != null) {
                     node.swipeDurationMs = (inSw.text.toString().toLongOrNull() ?: 300L).coerceIn(10L, 60_000L)
                 }
+                if (node.isHold && inHold != null) {
+                    node.holdDurationMs = (inHold.text.toString().toLongOrNull() ?: 3000L).coerceIn(50L, 60_000L)
+                }
                 onUpdated()
+            }
+            .setNegativeButton("Отмена", null)
+            .create()
+
+        dialog.window?.apply {
+            setType(overlayType())
+            setBackgroundDrawable(GradientDrawable().apply { setColor(Color.parseColor("#1E1E22")) })
+        }
+        dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(Color.parseColor("#4FC3F7"))
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(Color.LTGRAY)
+    }
+
+    fun showCycleConfigDialog(ctx: Context, currentInterval: Long, currentUseGlobal: Boolean, onSave: (Long, Boolean) -> Unit) {
+        val lay = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#1E1E22"))
+            setPadding(44, 32, 44, 24)
+        }
+
+        val label = TextView(ctx).apply {
+            text = "Интервал цикла (1 - 1000000 мс):"
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            setPadding(0, 12, 0, 4)
+        }
+        val inInterval = EditText(ctx).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setText(currentInterval.toString())
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.parseColor("#2E2E36"))
+            setPadding(24, 18, 24, 18)
+        }
+        val chkGlobal = CheckBox(ctx).apply {
+            text = "Общий интервал для всех действий"
+            isChecked = currentUseGlobal
+            setTextColor(Color.WHITE)
+            setPadding(8, 16, 8, 16)
+        }
+
+        lay.addView(label)
+        lay.addView(inInterval)
+        lay.addView(chkGlobal)
+
+        val titleView = TextView(ctx).apply {
+            text = "Настройки цикла"
+            setTextColor(Color.WHITE)
+            textSize = 18f
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(44, 32, 44, 12)
+            setBackgroundColor(Color.parseColor("#1E1E22"))
+        }
+
+        val dialog = AlertDialog.Builder(ctx)
+            .setCustomTitle(titleView)
+            .setView(lay)
+            .setPositiveButton("Сохранить") { _, _ ->
+                val v = (inInterval.text.toString().toLongOrNull() ?: 2000L).coerceIn(1L, 1_000_000L)
+                onSave(v, chkGlobal.isChecked)
             }
             .setNegativeButton("Отмена", null)
             .create()
