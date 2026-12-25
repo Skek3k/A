@@ -41,6 +41,8 @@ class ClickerService : AccessibilityService() {
     private var isRunning = false
     private var step = 0
     private var savedDarkLevel = 100
+    private var cycleIntervalMs = 2000L
+    private var useGlobalInterval = false
     private lateinit var btnPlay: Button
 
     private val offRec = object : BroadcastReceiver() {
@@ -60,8 +62,9 @@ class ClickerService : AccessibilityService() {
             val n = nm.nodes[step]
             GestureExecutor.perform(this@ClickerService, n)
             step = (step + 1) % nm.nodes.size
+            val baseDelay = if (useGlobalInterval) cycleIntervalMs else n.delayMs
             val jitter = if (n.useJitter) Random.nextLong(-100L, 101L) else 0L
-            val nextDelay = (n.delayMs + jitter).coerceIn(1L, 1_000_000L)
+            val nextDelay = (baseDelay + jitter).coerceIn(1L, 1_000_000L)
             handler.postDelayed(this, nextDelay)
         }
     }
@@ -72,12 +75,26 @@ class ClickerService : AccessibilityService() {
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         nm = NodeManager(this, wm) { lineOverlay?.invalidate() }
         bs = BlackScreenManager(this, wm)
+        loadPrefs()
         val filter = IntentFilter(Intent.ACTION_SCREEN_OFF)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(offRec, filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
             registerReceiver(offRec, filter)
         }
+    }
+
+    private fun loadPrefs() {
+        val sp = getSharedPreferences("miniclicker", MODE_PRIVATE)
+        cycleIntervalMs = sp.getLong("cycleIntervalMs", 2000L)
+        useGlobalInterval = sp.getBoolean("useGlobalInterval", false)
+    }
+
+    private fun savePrefs() {
+        getSharedPreferences("miniclicker", MODE_PRIVATE).edit()
+            .putLong("cycleIntervalMs", cycleIntervalMs)
+            .putBoolean("useGlobalInterval", useGlobalInterval)
+            .apply()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -96,10 +113,12 @@ class ClickerService : AccessibilityService() {
     fun toggleFloatingPanel() {
         if (panel != null) removePanel() else createPanel()
     }
+
     private fun createPanel() {
         val d = resources.displayMetrics.density
         val p = (6 * d).toInt()
         val btnSz = (46 * d).toInt()
+        val mH = (2 * d).toInt()
 
         val lo = SwipeLineOverlay(this) { nm.nodes }
         wm.addView(lo, SwipeLineOverlay.createParams())
@@ -268,20 +287,49 @@ class ClickerService : AccessibilityService() {
         btnPlay = OverlayHelper.makePanelButton(this, "▶") {
             if (isRunning) stopClicks() else startClicks()
         }
-        val bAdd = OverlayHelper.makePanelButton(this, "+") {
-            if (!isRunning) nm.addNode(false) { isRunning }
+
+        val addRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
         }
-        val bSw = OverlayHelper.makePanelButton(this, "⇄") {
-            if (!isRunning) nm.addNode(true) { isRunning }
-        }
-        val bDel = OverlayHelper.makePanelButton(this, "−") {
-            if (!isRunning) nm.removeLast()
-        }
-        val bCls = OverlayHelper.makePanelButton(this, "✕") {
-            removePanel()
+        val ctrlRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
         }
 
-        listOf(drag, sunRow, btnPlay, bAdd, bSw, bDel, bCls).forEach { box.addView(it) }
+        val bAdd = OverlayHelper.makePanelButton(this, "+", mH) {
+            if (!isRunning) nm.addNode(false) { isRunning }
+        }
+        val bSw = OverlayHelper.makePanelButton(this, "⇄", mH) {
+            if (!isRunning) nm.addNode(true) { isRunning }
+        }
+        val bHold = OverlayHelper.makePanelButton(this, "✊", mH) {
+            if (!isRunning) nm.addNode(false, true) { isRunning }
+        }
+        addRow.addView(bAdd)
+        addRow.addView(bSw)
+        addRow.addView(bHold)
+
+        val bDel = OverlayHelper.makePanelButton(this, "−", mH) {
+            if (!isRunning) nm.removeLast()
+        }
+        val bCycle = OverlayHelper.makePanelButton(this, "🔁", mH) {
+            OverlayHelper.showCycleConfigDialog(
+                this, cycleIntervalMs, useGlobalInterval
+            ) { interval, useGlobal ->
+                cycleIntervalMs = interval
+                useGlobalInterval = useGlobal
+                savePrefs()
+            }
+        }
+        val bCls = OverlayHelper.makePanelButton(this, "✕", mH) {
+            removePanel()
+        }
+        ctrlRow.addView(bDel)
+        ctrlRow.addView(bCycle)
+        ctrlRow.addView(bCls)
+
+        listOf(drag, sunRow, btnPlay, addRow, ctrlRow).forEach { box.addView(it) }
         rootRow.addView(box)
         rootRow.addView(sliderDrawer)
 
@@ -298,6 +346,7 @@ class ClickerService : AccessibilityService() {
         panel = rootRow
         panelParams = par
         rootRow.post {
+            OverlayHelper.clampToScreen(this, rootRow, par, wm)
             val (rx, ry) = OverlayHelper.calcRelative(this, rootRow, par)
             panelRelX = rx
             panelRelY = ry
