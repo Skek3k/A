@@ -17,5 +17,7 @@ data class ActionNode(
     val startView: TextView,
     val startParams: WindowManager.LayoutParams,
     val endView: TextView? = null,
-    val endParams: WindowManager.LayoutParams? = null
+    val endParams: WindowManager.LayoutParams? = null,
+    var isHold: Boolean = false,
+    var holdDurationMs: Long = 3000L
 )
