@@ -22,16 +22,24 @@ object GestureExecutor {
         val sy = (node.startParams.y + sh / 2f + ry).coerceAtLeast(0f)
 
         val path = Path().apply { moveTo(sx, sy) }
-        val dur = if (node.isSwipe && node.endView != null && node.endParams != null) {
-            val ew = if (node.endView.width > 0) node.endView.width else r * 2
-            val eh = if (node.endView.height > 0) node.endView.height else r * 2
-            val ex = (node.endParams.x + ew / 2f + rx).coerceAtLeast(0f)
-            val ey = (node.endParams.y + eh / 2f + ry).coerceAtLeast(0f)
-            path.lineTo(ex, ey)
-            val swJitter = if (node.useJitter) Random.nextLong(-20L, 21L) else 0L
-            (node.swipeDurationMs + swJitter).coerceAtLeast(15L)
-        } else {
-            if (node.useJitter) Random.nextLong(55L, 76L) else 60L
+        val dur = when {
+            node.isHold -> {
+                path.lineTo(sx + 1f, sy + 1f)
+                val jitterH = if (node.useJitter) Random.nextLong(-100L, 101L) else 0L
+                (node.holdDurationMs + jitterH).coerceAtLeast(50L)
+            }
+            node.isSwipe && node.endView != null && node.endParams != null -> {
+                val ew = if (node.endView.width > 0) node.endView.width else r * 2
+                val eh = if (node.endView.height > 0) node.endView.height else r * 2
+                val ex = (node.endParams.x + ew / 2f + rx).coerceAtLeast(0f)
+                val ey = (node.endParams.y + eh / 2f + ry).coerceAtLeast(0f)
+                path.lineTo(ex, ey)
+                val swJitter = if (node.useJitter) Random.nextLong(-20L, 21L) else 0L
+                (node.swipeDurationMs + swJitter).coerceAtLeast(15L)
+            }
+            else -> {
+                if (node.useJitter) Random.nextLong(55L, 76L) else 60L
+            }
         }
 
         val stroke = GestureDescription.StrokeDescription(path, 0, dur)
