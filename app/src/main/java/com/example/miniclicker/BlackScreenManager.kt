@@ -52,17 +52,12 @@ class BlackScreenManager(private val ctx: Context, private val wm: WindowManager
         }
     }
 
-    fun hide(panel: View? = null, nodes: List<ActionNode>? = null) {
+    fun hide() {
         level = 100
         view?.let {
             if (it.isAttachedToWindow) wm.removeView(it)
             view = null
             params = null
-        }
-        panel?.visibility = View.VISIBLE
-        nodes?.forEach {
-            it.startView.visibility = View.VISIBLE
-            it.endView?.visibility = View.VISIBLE
         }
     }
 }
