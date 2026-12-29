@@ -14,36 +14,33 @@ class NodeManager(
     private var swipeColorIndex = 0
 
     fun addNode(isSwipe: Boolean, isHold: Boolean = false, running: () -> Boolean) {
-        val idx = nodes.size + 1
+        val num = nodes.size + 1
         val dm = ctx.resources.displayMetrics
         val defRad = (24 * dm.density).toInt().coerceAtLeast(22)
         val cx = (dm.widthPixels / 2 - defRad).coerceAtLeast(40)
         val cy = (dm.heightPixels / 2 - defRad).coerceAtLeast(120)
 
-        val nodeColor = when {
-            isHold -> Color.parseColor("#E6FF9800")
-            isSwipe -> {
-                val c = OverlayHelper.SWIPE_PALETTE[swipeColorIndex % OverlayHelper.SWIPE_PALETTE.size]
-                swipeColorIndex++
-                c
-            }
-            else -> Color.parseColor("#E60288D1")
+        val baseSwipeColor = if (isSwipe) {
+            val c = OverlayHelper.SWIPE_PALETTE[swipeColorIndex % OverlayHelper.SWIPE_PALETTE.size]
+            swipeColorIndex++
+            c
+        } else 0
+
+        val startColor = when {
+            isHold -> Color.parseColor("#E634343A") // тёмно-серый / чёрный
+            isSwipe -> OverlayHelper.lightenColor(baseSwipeColor, 0.45f) // светлее
+            else -> Color.parseColor("#F5FFFFFF") // белый клик
         }
 
-        val label = when {
-            isHold -> "H"
-            isSwipe -> "1"
-            else -> "$idx"
-        }
-
-        val sv = OverlayHelper.createCircleView(ctx, label, nodeColor, defRad)
-        val offset = ((idx - 1) * 36) % 180
+        val startView = OverlayHelper.createCircleView(ctx, "$num", startColor, defRad)
+        val offset = ((num - 1) * 36) % 180
         val sp = OverlayHelper.createOverlayParams(cx + offset, cy + offset)
 
-        var ev: TextView? = null
+        var endView: TextView? = null
         var ep: WindowManager.LayoutParams? = null
         if (isSwipe) {
-            ev = OverlayHelper.createCircleView(ctx, "2", nodeColor, defRad)
+            // Тот же номер, но цвет темнее/насыщеннее
+            endView = OverlayHelper.createCircleView(ctx, "$num", baseSwipeColor, defRad)
             ep = OverlayHelper.createOverlayParams(
                 (cx + 150 + offset).coerceAtMost(dm.widthPixels - defRad * 2).coerceAtLeast(defRad),
                 cy + offset
@@ -51,40 +48,54 @@ class NodeManager(
         }
 
         val node = ActionNode(
-            isSwipe, nodeColor, 2000L, 300L, true, defRad,
-            0.5f, 0.5f, 0.7f, 0.5f, sv, sp, ev, ep, isHold, 3000L
+            isSwipe = isSwipe,
+            color = if (isSwipe) baseSwipeColor else startColor,
+            delayMs = 2000L,
+            swipeDurationMs = 300L,
+            useJitter = true,
+            radiusPx = defRad,
+            startRelX = 0.5f,
+            startRelY = 0.5f,
+            endRelX = 0.7f,
+            endRelY = 0.5f,
+            startView = startView,
+            startParams = sp,
+            endView = endView,
+            endParams = ep,
+            isHold = isHold,
+            holdDurationMs = 3000L
         )
 
         OverlayHelper.makeViewDraggable(
-            wm, sv, sv, sp,
+            wm, startView, startView, sp,
             onMoved = {
-                val (rx, ry) = OverlayHelper.calcRelative(ctx, sv, sp)
+                val (rx, ry) = OverlayHelper.calcRelative(ctx, startView, sp)
                 node.startRelX = rx
                 node.startRelY = ry
                 onVisualChanged()
             },
-            click = { if (!running()) OverlayHelper.showNodeConfigDialog(ctx, wm, node, idx, onVisualChanged) }
+            click = { if (!running()) OverlayHelper.showNodeConfigDialog(ctx, wm, node, num, onVisualChanged) }
         )
-        wm.addView(sv, sp)
-        OverlayHelper.clampToScreen(ctx, sv, sp, wm)
-        val (srx, sry) = OverlayHelper.calcRelative(ctx, sv, sp)
+        wm.addView(startView, sp)
+        OverlayHelper.clampToScreen(ctx, startView, sp, wm)
+        val (srx, sry) = OverlayHelper.calcRelative(ctx, startView, sp)
         node.startRelX = srx
         node.startRelY = sry
 
-        if (ev != null && ep != null) {
+        if (endView != null && ep != null) {
             OverlayHelper.makeViewDraggable(
-                wm, ev, ev, ep,
+                wm, endView, endView, ep,
                 onMoved = {
-                    val (rx, ry) = OverlayHelper.calcRelative(ctx, ev, ep)
+                    val (rx, ry) = OverlayHelper.calcRelative(ctx, endView, ep)
                     node.endRelX = rx
                     node.endRelY = ry
                     onVisualChanged()
                 },
-                click = { if (!running()) OverlayHelper.showNodeConfigDialog(ctx, wm, node, idx, onVisualChanged) }
+                click = { if (!running()) OverlayHelper.showNodeConfigDialog(ctx, wm, node, num, onVisualChanged) }
             )
-            wm.addView(ev, ep)
-            OverlayHelper.clampToScreen(ctx, ev, ep, wm)
-            val (erx, ery) = OverlayHelper.calcRelative(ctx, ev, ep)
+            wm.addView(endView, ep)
+            OverlayHelper.clampToScreen(ctx, endView, ep, wm)
+            val (erx, ery) = OverlayHelper.calcRelative(ctx, endView, ep)
             node.endRelX = erx
             node.endRelY = ery
         }
