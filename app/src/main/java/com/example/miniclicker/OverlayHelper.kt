@@ -90,15 +90,29 @@ object OverlayHelper {
         }
     }
 
-    fun makePanelButton(ctx: Context, label: String, marginH: Int = 0, onClick: () -> Unit): Button {
+    fun lightenColor(color: Int, factor: Float): Int {
+        val a = Color.alpha(color)
+        val r = (Color.red(color) + (255 - Color.red(color)) * factor).toInt().coerceIn(0, 255)
+        val g = (Color.green(color) + (255 - Color.green(color)) * factor).toInt().coerceIn(0, 255)
+        val b = (Color.blue(color) + (255 - Color.blue(color)) * factor).toInt().coerceIn(0, 255)
+        return Color.argb(a, r, g, b)
+    }
+
+    fun makePanelButton(ctx: Context, label: String, onClick: () -> Unit): Button {
         val d = ctx.resources.displayMetrics.density
-        val sz = (46 * d).toInt()
+        val sz = (44 * d).toInt()
         return Button(ctx).apply {
             text = label
-            textSize = 21f
+            textSize = 20f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
             setShadowLayer(3f, 0f, 1f, Color.BLACK)
+            isAllCaps = false
+            minWidth = 0
+            minHeight = 0
+            minimumWidth = 0
+            minimumHeight = 0
+            includeFontPadding = false
             setPadding(0, 0, 0, 0)
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
@@ -106,22 +120,28 @@ object OverlayHelper {
                 setColor(Color.parseColor("#3E3E46"))
                 setStroke(2, Color.parseColor("#8A8A98"))
             }
-            layoutParams = LinearLayout.LayoutParams(sz, sz).apply { setMargins(marginH, 5, marginH, 5) }
+            layoutParams = LinearLayout.LayoutParams(sz, sz).apply {
+                setMargins(0, (4 * d).toInt(), 0, (4 * d).toInt())
+            }
             setOnClickListener { onClick() }
         }
     }
 
     fun createCircleView(ctx: Context, label: String, color: Int, radiusPx: Int): TextView {
         val sz = (radiusPx * 2).coerceAtLeast(40)
+        val lum = 0.299 * Color.red(color) + 0.587 * Color.green(color) + 0.114 * Color.blue(color)
+        val isLight = lum > 180
+        val textCol = if (isLight) Color.parseColor("#111111") else Color.WHITE
+        val strokeCol = if (isLight) Color.parseColor("#555555") else Color.WHITE
         val bg = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(color)
-            setStroke(4, Color.WHITE)
+            setStroke(4, strokeCol)
         }
         return TextView(ctx).apply {
             text = label
-            setTextColor(Color.WHITE)
-            setShadowLayer(4f, 0f, 1f, Color.BLACK)
+            setTextColor(textCol)
+            setShadowLayer(3f, 0f, 1f, if (isLight) Color.WHITE else Color.BLACK)
             textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
@@ -306,6 +326,12 @@ object OverlayHelper {
             setPadding(44, 32, 44, 24)
         }
 
+        val chkGlobal = CheckBox(ctx).apply {
+            text = "Включить цикл (общий интервал)"
+            isChecked = currentUseGlobal
+            setTextColor(Color.WHITE)
+            setPadding(8, 16, 8, 16)
+        }
         val label = TextView(ctx).apply {
             text = "Интервал цикла (1 - 1000000 мс):"
             setTextColor(Color.WHITE)
@@ -319,16 +345,10 @@ object OverlayHelper {
             setBackgroundColor(Color.parseColor("#2E2E36"))
             setPadding(24, 18, 24, 18)
         }
-        val chkGlobal = CheckBox(ctx).apply {
-            text = "Общий интервал для всех действий"
-            isChecked = currentUseGlobal
-            setTextColor(Color.WHITE)
-            setPadding(8, 16, 8, 16)
-        }
 
+        lay.addView(chkGlobal)
         lay.addView(label)
         lay.addView(inInterval)
-        lay.addView(chkGlobal)
 
         val titleView = TextView(ctx).apply {
             text = "Настройки цикла"
