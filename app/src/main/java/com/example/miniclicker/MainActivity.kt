@@ -14,6 +14,10 @@ import android.widget.TextView
 import android.widget.Toast
 
 class MainActivity : Activity() {
+    private lateinit var btnOverlay: Button
+    private lateinit var btnAccess: Button
+    private lateinit var btnShow: Button
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val d = resources.displayMetrics.density
@@ -61,17 +65,17 @@ class MainActivity : Activity() {
             }
         }
 
-        val btnOverlay = makeStepButton("1. Разрешение поверх окон", "#263238") {
+        btnOverlay = makeStepButton("1. Разрешение поверх окон", "#263238") {
             startActivity(
                 Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
             )
         }
 
-        val btnAccess = makeStepButton("2. Специальные возможности", "#263238") {
+        btnAccess = makeStepButton("2. Специальные возможности", "#263238") {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
 
-        val btnShow = makeStepButton("3. Открыть / Скрыть панель", "#0277BD") {
+        btnShow = makeStepButton("3. Открыть / Скрыть панель", "#0277BD") {
             val s = ClickerService.instance
             if (s == null) {
                 Toast.makeText(this@MainActivity, "Сначала включи специальные возможности (шаг 2)!", Toast.LENGTH_SHORT).show()
@@ -82,5 +86,30 @@ class MainActivity : Activity() {
 
         listOf(title, info, btnOverlay, btnAccess, btnShow).forEach { layout.addView(it) }
         setContentView(layout)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val overlayOk = Settings.canDrawOverlays(this)
+        val accessOk = isAccessibilityEnabled()
+
+        btnOverlay.visibility = if (overlayOk) Button.GONE else Button.VISIBLE
+        btnAccess.visibility = if (accessOk) Button.GONE else Button.VISIBLE
+
+        btnShow.text = if (overlayOk && accessOk) {
+            "Открыть / Скрыть панель"
+        } else {
+            "3. Открыть / Скрыть панель"
+        }
+    }
+
+    private fun isAccessibilityEnabled(): Boolean {
+        if (ClickerService.instance != null) return true
+        val expected = "$packageName/${ClickerService::class.java.name}"
+        val enabled = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: return false
+        return enabled.split(':').any { it.equals(expected, ignoreCase = true) }
     }
 }
