@@ -44,6 +44,7 @@ class ClickerService : AccessibilityService() {
     private var cycleIntervalMs = 2000L
     private var useGlobalInterval = false
     private lateinit var btnPlay: Button
+    private var cycleBtn: Button? = null
 
     private val offRec = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, i: Intent?) {
@@ -62,9 +63,13 @@ class ClickerService : AccessibilityService() {
             val n = nm.nodes[step]
             GestureExecutor.perform(this@ClickerService, n)
             step = (step + 1) % nm.nodes.size
-            val baseDelay = if (useGlobalInterval) cycleIntervalMs else n.delayMs
-            val jitter = if (n.useJitter) Random.nextLong(-100L, 101L) else 0L
-            val nextDelay = (baseDelay + jitter).coerceIn(1L, 1_000_000L)
+
+            val nextDelay = if (useGlobalInterval) {
+                cycleIntervalMs.coerceIn(1L, 1_000_000L)
+            } else {
+                val jitter = if (n.useJitter) Random.nextLong(-100L, 101L) else 0L
+                (n.delayMs + jitter).coerceIn(1L, 1_000_000L)
+            }
             handler.postDelayed(this, nextDelay)
         }
     }
@@ -114,11 +119,14 @@ class ClickerService : AccessibilityService() {
         if (panel != null) removePanel() else createPanel()
     }
 
+    private fun refreshCycleButton() {
+        cycleBtn?.text = if (useGlobalInterval) "🔁✓" else "🔁"
+    }
+
     private fun createPanel() {
         val d = resources.displayMetrics.density
         val p = (6 * d).toInt()
-        val btnSz = (46 * d).toInt()
-        val mH = (2 * d).toInt()
+        val btnSz = (44 * d).toInt()
 
         val lo = SwipeLineOverlay(this) { nm.nodes }
         wm.addView(lo, SwipeLineOverlay.createParams())
@@ -156,7 +164,7 @@ class ClickerService : AccessibilityService() {
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                setMargins((6 * d).toInt(), (36 * d).toInt(), 0, 0)
+                setMargins((6 * d).toInt(), (40 * d).toInt(), 0, 0)
             }
         }
 
@@ -241,14 +249,14 @@ class ClickerService : AccessibilityService() {
                 setStroke(2, Color.parseColor("#8A8A98"))
             }
             layoutParams = LinearLayout.LayoutParams(btnSz, btnSz).apply {
-                setMargins(0, 5, 0, 5)
+                setMargins(0, (4 * d).toInt(), 0, (4 * d).toInt())
             }
         }
 
         val sunIcon = TextView(this).apply {
             text = "☀"
             setTextColor(Color.WHITE)
-            textSize = 20f
+            textSize = 19f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.4f)
@@ -287,49 +295,34 @@ class ClickerService : AccessibilityService() {
         btnPlay = OverlayHelper.makePanelButton(this, "▶") {
             if (isRunning) stopClicks() else startClicks()
         }
-
-        val addRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
+        val bAdd = OverlayHelper.makePanelButton(this, "+") {
+            nm.addNode(false) { isRunning }
         }
-        val ctrlRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
+        val bSw = OverlayHelper.makePanelButton(this, "⇄") {
+            nm.addNode(true) { isRunning }
         }
-
-        val bAdd = OverlayHelper.makePanelButton(this, "+", mH) {
-            if (!isRunning) nm.addNode(false) { isRunning }
+        val bHold = OverlayHelper.makePanelButton(this, "✊") {
+            nm.addNode(false, true) { isRunning }
         }
-        val bSw = OverlayHelper.makePanelButton(this, "⇄", mH) {
-            if (!isRunning) nm.addNode(true) { isRunning }
+        val bDel = OverlayHelper.makePanelButton(this, "−") {
+            nm.removeLast()
         }
-        val bHold = OverlayHelper.makePanelButton(this, "✊", mH) {
-            if (!isRunning) nm.addNode(false, true) { isRunning }
-        }
-        addRow.addView(bAdd)
-        addRow.addView(bSw)
-        addRow.addView(bHold)
-
-        val bDel = OverlayHelper.makePanelButton(this, "−", mH) {
-            if (!isRunning) nm.removeLast()
-        }
-        val bCycle = OverlayHelper.makePanelButton(this, "🔁", mH) {
+        val bCycle = OverlayHelper.makePanelButton(this, "🔁") {
             OverlayHelper.showCycleConfigDialog(
                 this, cycleIntervalMs, useGlobalInterval
             ) { interval, useGlobal ->
                 cycleIntervalMs = interval
                 useGlobalInterval = useGlobal
                 savePrefs()
+                refreshCycleButton()
             }
         }
-        val bCls = OverlayHelper.makePanelButton(this, "✕", mH) {
+        cycleBtn = bCycle
+        val bCls = OverlayHelper.makePanelButton(this, "✕") {
             removePanel()
         }
-        ctrlRow.addView(bDel)
-        ctrlRow.addView(bCycle)
-        ctrlRow.addView(bCls)
 
-        listOf(drag, sunRow, btnPlay, addRow, ctrlRow).forEach { box.addView(it) }
+        listOf(drag, sunRow, btnPlay, bAdd, bSw, bHold, bDel, bCycle, bCls).forEach { box.addView(it) }
         rootRow.addView(box)
         rootRow.addView(sliderDrawer)
 
@@ -345,6 +338,7 @@ class ClickerService : AccessibilityService() {
         wm.addView(rootRow, par)
         panel = rootRow
         panelParams = par
+        refreshCycleButton()
         rootRow.post {
             OverlayHelper.clampToScreen(this, rootRow, par, wm)
             val (rx, ry) = OverlayHelper.calcRelative(this, rootRow, par)
@@ -354,6 +348,10 @@ class ClickerService : AccessibilityService() {
     }
 
     private fun startClicks() {
+        if (nm.nodes.isEmpty()) {
+            Toast.makeText(this, "Сначала добавь хотя бы одну точку", Toast.LENGTH_SHORT).show()
+            return
+        }
         isRunning = true
         step = 0
         btnPlay.text = "⏸"
@@ -396,6 +394,7 @@ class ClickerService : AccessibilityService() {
             if (it.isAttachedToWindow) wm.removeView(it)
             lineOverlay = null
         }
+        cycleBtn = null
     }
 
     override fun onKeyEvent(e: KeyEvent): Boolean {
